@@ -1,3 +1,5 @@
+import sys
+# INTERRUPT_FIX_V2
 """Generate a WAV, then play through the user's Linux audio session."""
 import logging
 import shutil
@@ -15,6 +17,9 @@ class Speaker:
         self.voice = str(config.get('voice', 'en-us'))
         self.player = config.get('player', 'auto')
         self.target = config.get('target')
+        self.engine = config.get('engine', 'espeak')
+        self.piper_model = Path(__file__).resolve().parent / 'models/piper/en_GB-alan-medium.onnx'
+        self.length_scale = float(config.get('length_scale', 1.08))
 
     def speak(self, text, dismissed=None):
         if dismissed is not None and dismissed.is_set():
@@ -26,12 +31,21 @@ class Speaker:
             executable = shutil.which('espeak-ng')
             choices = ['pw-play', 'paplay', 'aplay'] if self.player == 'auto' else [self.player]
             player = next((shutil.which(x) for x in choices if shutil.which(x)), None)
-            if not executable or not player:
+            if (self.engine != 'piper' and not executable) or not player:
                 raise RuntimeError('Install espeak-ng and an audio player')
             with tempfile.TemporaryDirectory(prefix='briefing-') as directory:
                 wav = Path(directory) / 'speech.wav'
-                subprocess.run([executable, '-s', self.speed, '-v', self.voice, '-w', str(wav), '--stdin'],
-                               input=str(text), text=True, check=True, timeout=15, capture_output=True)
+                # Synthesis is isolated so cancellation can terminate it promptly.
+                text_file = Path(directory) / 'input.txt'
+                text_file.write_text(str(text))
+                if self.engine == 'piper':
+                    generator = [sys.executable, str(Path(__file__).with_name('smartjeong_tts_worker.py')),
+                                 str(self.piper_model), str(wav), str(text_file), str(self.length_scale)]
+                else:
+                    generator = [executable, '-s', self.speed, '-v', self.voice,
+                                 '-w', str(wav), '-f', str(text_file)]
+                self._play_until_dismissed(generator, 180, dismissed)
+                if dismissed is not None and dismissed.is_set(): return True
                 with wave.open(str(wav), 'rb') as audio:
                     duration = audio.getnframes() / audio.getframerate()
                 command = [player]
@@ -52,6 +66,9 @@ class Speaker:
             return False
 
     def _play_until_dismissed(self, command, timeout, dismissed):
+        if dismissed is None:
+            import threading
+            dismissed = threading.Event()
         if dismissed.is_set():
             return
         deadline = time.monotonic() + timeout
@@ -71,3 +88,4 @@ class Speaker:
                         player.wait(timeout=.5)
                     except subprocess.TimeoutExpired:
                         player.kill()
+                        player.wait()

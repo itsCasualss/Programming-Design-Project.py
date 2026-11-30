@@ -218,7 +218,7 @@ class PiVoiceInterface:
         return None
 
     def wait_after_result(self, seconds=60, dismissed=None):
-        """Listen for dismissal after the briefing finishes speaking."""
+        """Listen for dismissal concurrently with the briefing speech."""
         if seconds <= 0 or self.stop.is_set() or (dismissed is not None and dismissed.is_set()):
             return
 
@@ -236,6 +236,7 @@ class PiVoiceInterface:
                     if recognizer.AcceptWaveform(frame):
                         command = json.loads(recognizer.Result()).get('text', '').strip().lower()
                         if command in dismiss_words:
+                            if dismissed is not None: dismissed.set()
                             logging.info('RESULT_DISMISSED_BY_VOICE')
                             return
                         partial_command = None
@@ -248,6 +249,7 @@ class PiVoiceInterface:
                     elif partial != partial_command:
                         partial_command, partial_since = partial, now
                     elif now - partial_since >= .25:
+                        if dismissed is not None: dismissed.set()
                         logging.info('RESULT_DISMISSED_BY_VOICE')
                         return
         finally:
@@ -279,3 +281,4 @@ def create_voice_interface(config, stop=None, tick=None):
             return AustinVoiceInterface(config, stop, tick)
         return PiVoiceInterface(config, stop, tick)
     return KeyboardVoiceInterface(stop, tick, config.get('exit_on_eof', True))
+
