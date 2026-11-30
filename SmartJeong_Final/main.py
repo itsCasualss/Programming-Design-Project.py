@@ -52,6 +52,25 @@ class BriefingBox:
         self.speaker.speak(message)
         self.display.hold(self.config.get('hold_seconds', 3))
 
+    def _listen_while_speaking(self, speak, listen, cancel):
+        results, errors = [], []
+        def worker():
+            try:
+                results.append(speak())
+            except Exception as error:
+                errors.append(error)
+                cancel.set()
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        try:
+            answer = listen()
+        finally:
+            cancel.set()
+            thread.join()
+        if errors:
+            raise errors[0]
+        return answer, results[0] if results else False
+
     def cycle(self):
         """One complete interaction, including recovery back to idle."""
         if self.state == 'startup': self.set_state('idle')
@@ -61,14 +80,16 @@ class BriefingBox:
                 if not self.voice.wait_for_wake() or self.stop.is_set(): return
                 self.set_state('prompt')
                 self.display.show_menu()
-                if self.speaker.speak('Pwincess Jeong, what would you like me to assist you with?') is False:
-                    self.error('Audio output unavailable. Check the speaker connection.')
-                    return
-                # Bluetooth output may have a short hardware tail after playback exits.
-                self.stop.wait(self.config.get('speech', {}).get('settle_seconds', .25))
                 self.set_state('listening')
                 self.display.show_listening()
-                command = self.voice.listen_for_command(self.config['voice'].get('command_timeout_seconds', 8))
+                cancel = threading.Event()
+                command, spoken = self._listen_while_speaking(
+                    lambda: self.speaker.speak(
+                        'Pwincess Jeong, what would you like me to assist you with?', cancel),
+                    lambda: self.voice.listen_for_command(
+                        self.config['voice'].get('command_timeout_seconds', 8)), cancel)
+                if spoken is False:
+                    logging.warning('Greeting audio failed.')
             if self.stop.is_set() or command == 'return home': return
             if command not in ('schedule', 'pills', 'weather', 'news'):
                 self.error("I didn't understand. Please try again.")
@@ -91,13 +112,17 @@ class BriefingBox:
                 return
             self.result_dismissed.clear()
             self.set_state('output')
-            if self.presenter.present(briefing, self.result_dismissed) is False:
-                self.set_state('error')
             if hasattr(self.voice, 'wait_after_result'):
-                self.voice.wait_after_result(self.config.get('response_seconds', 60), self.result_dismissed)
-        except (KeyboardInterrupt, EOFError):
-            if self.state == 'listening':
+                _, spoken = self._listen_while_speaking(
+                    lambda: self.presenter.present(briefing, self.result_dismissed),
+                    lambda: self.voice.wait_after_result(
+                        self.config.get('response_seconds', 60), self.result_dismissed),
+                    self.result_dismissed)
+                if spoken is False:
+                    self.set_state('error')
+            elif self.presenter.present(briefing, self.result_dismissed) is False:
                 self.set_state('error')
+        except (KeyboardInterrupt, EOFError):
             raise
         except Exception as error:
             logging.warning('INTERACTION_FAILURE=%s', type(error).__name__)
@@ -185,6 +210,7 @@ def main(argv=None):
         try: dashboard.run()
         finally:
             box.stop.set()
+            box.result_dismissed.set()
             worker.join(timeout=1)
     else:
         box.run()
@@ -193,3 +219,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

@@ -311,6 +311,8 @@ class TkDashboard:
 
     def close(self):
         self.stop.set()
+        if self.box: self.box.result_dismissed.set()
         if self.pending_event:self.pending_event.set()
         self.root.destroy()
     def run(self):self.root.mainloop()
+

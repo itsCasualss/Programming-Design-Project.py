@@ -2,7 +2,9 @@
 
 SmartJeong is Team 4's Raspberry Pi personal briefing assistant. This folder contains the complete application with the wake audio and touch updates integrated. Use it to update the Pi's existing `Briefing_Box_Project` installation. Read [Project Context](PROJECT_CONTEXT.md) for the file map, known Pi state, and what to give an AI when troubleshooting.
 
-**Before the presentation:** Update the Pi, run the hardware checklist below, and send the team the outcome and the commit used. The previous Pi session saved the SmartJeong Demo calendar configuration. The touch update had yet to be installed or verified on the Pi.
+**November 30 device status:** The USB microphone, Piper voice, status LED, and touch Return Home interruption have been reported working on the Pi. Voice Return Home during speech remains unresolved. The calendar URL was saved, but successful live Schedule retrieval after replacing the old 404 URL still needs confirmation. Today's speech changes are merged with this folder's existing news and touch features; validate this combined revision on the Pi before presenting.
+
+See [November 30 update notes](UPDATE_2026-11-30.md) for speech setup, test coverage, and remaining checks.
 
 ## 1. Connect to the Raspberry Pi
 
@@ -92,3 +94,4 @@ Send the team the commit, each test's pass/fail result, and any error with the e
 - **Notify the whole team about every code change at this stage**, including one-off Pi edits. State the files changed, why, the commit or diff, and how it was tested. Record any Pi-only fix in GitHub before calling it part of the final build.
 - **Verify every AI-assisted change yourself.** Read the complete diff, account for every changed file, run the relevant tests, and verify affected hardware paths on the Pi. Revert unexpected edits and report any checks that are still pending.
 - **When using ChatGPT to change the codebase, use Work Mode.** Use **GPT-6.2 Sol, Medium reasoning or higher** for larger data work or batches of coordinated changes. Prefer **GPT-6.2 Astra** for more complex problems, even when the resulting diff is small.
+
